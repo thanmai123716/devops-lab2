@@ -21,30 +21,20 @@ pipeline {
             }
         }
 
-        stage('SonarQube Analysis') {
-            steps {
-                withSonarQubeEnv('sonar') {
-                    withCredentials([string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN')]) {
-                        sh '''
-                            sonar-scanner \
-                              -Dsonar.projectKey=sre-lab-${OWNER} \
-                              -Dsonar.projectName=sre-lab-${OWNER} \
-                              -Dsonar.sources=. \
-                              -Dsonar.python.coverage.reportPaths=coverage.xml \
-                              -Dsonar.login=$SONAR_TOKEN
-                        '''
-                    }
-                }
-            }
+        stage('Quality + gate') {
+      steps {
+        withCredentials([string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN')]) {
+          sh '''
+            SONAR_URL="${SONAR_URL:-${LAB_SONAR_URL:-http://localhost:9000}}"
+            KEY="sre-lab-${OWNER}"; ORG_ARG=""
+            if [ -n "$SONAR_ORG" ]; then KEY="${SONAR_ORG}_sre-lab-${OWNER}"; ORG_ARG="-Dsonar.organization=$SONAR_ORG"; fi
+            sonar-scanner -Dsonar.host.url="$SONAR_URL" $ORG_ARG \
+              -Dsonar.projectKey="$KEY" -Dsonar.projectName="sre-lab-${OWNER}" \
+              -Dsonar.qualitygate.wait=true -Dsonar.qualitygate.timeout=300
+          '''
         }
-
-        stage('Quality Gate') {
-            steps {
-                timeout(time: 5, unit: 'MINUTES') {
-                    waitForQualityGate abortPipeline: true
-                }
-            }
-        }
+      }
+    }
 
         stage('Package') {
             steps {

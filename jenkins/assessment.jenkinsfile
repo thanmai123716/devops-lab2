@@ -25,7 +25,7 @@ pipeline {
       steps {
         withCredentials([string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN')]) {
           sh '''
-            SONAR_URL="${SONAR_URL:-${LAB_SONAR_URL:-http://localhost:9000}}"
+            SONAR_URL="$http://16.112.33.126:9000"
             KEY="sre-lab-${OWNER}"; ORG_ARG=""
             if [ -n "$SONAR_ORG" ]; then KEY="${SONAR_ORG}_sre-lab-${OWNER}"; ORG_ARG="-Dsonar.organization=$SONAR_ORG"; fi
             sonar-scanner -Dsonar.host.url="$SONAR_URL" $ORG_ARG \

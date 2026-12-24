@@ -1,8 +1,8 @@
 pipeline {
     agent { label 'linux-lab' }
     parameters {
-        string(name: 'OWNER', defaultValue: 'user10')
-        string(name: 'APP_PORT', defaultValue: '9005')
+        string(name: 'OWNER', defaultValue: 'user12')
+        string(name: 'APP_PORT', defaultValue: '8112')
     }
     environment {
         LAB_SONAR_URL = 'http://16.112.33.126:9000'

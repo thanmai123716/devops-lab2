@@ -1,37 +1,61 @@
 pipeline {
-   agent { label 'linux-lab' }
- 
-   parameters {
-       string(name: 'OWNER', defaultValue: 'user12', description: 'Your lab name, example user5')
-       string(name: 'APP_PORT', defaultValue: '8112', description: 'Your app port')
-   }
- 
-   stages {
-       stage('Test') {
-           steps {
-               sh '''
-                   python3 -m venv .venv
-                   . .venv/bin/activate
-                   python3 -m pip install -r requirements.txt
-                   python3 -m pip install coverage
-                   coverage run -m unittest discover -v
-                   coverage xml -o coverage.xml
-                   ls -l coverage.xml
-               '''
-           }
-       }
- 
-       stage('Package') {
-           steps {
-               sh '''
-                   tar -czf sre-lab-${OWNER}-${BUILD_NUMBER}.tar.gz app.py requirements.txt Dockerfile
-                   sha256sum sre-lab-${OWNER}-${BUILD_NUMBER}.tar.gz > sre-lab-${OWNER}-${BUILD_NUMBER}.tar.gz.sha256
-                   ls -lh sre-lab-${OWNER}-${BUILD_NUMBER}.tar.gz*
-                   cat sre-lab-${OWNER}-${BUILD_NUMBER}.tar.gz.sha256
-               '''
-               archiveArtifacts artifacts: "sre-lab-${params.OWNER}-${env.BUILD_NUMBER}.tar.gz*", fingerprint: true
-           }
-       }
-   }
+    agent { label 'linux-lab' }
+
+    parameters {
+        string(name: 'OWNER', defaultValue: 'user12', description: 'Your user id')
+        string(name: 'APP_PORT', defaultValue: '8112', description: 'Your port')
+    }
+
+    stages {
+        stage('Test') {
+            steps {
+                sh '''
+                    python3 -m venv .venv
+                    . .venv/bin/activate
+                    python3 -m pip install -r requirements.txt
+                    python3 -m pip install coverage
+                    coverage run -m unittest discover -v
+                    coverage xml -o coverage.xml
+                    ls -l coverage.xml
+                '''
+            }
+        }
+
+        stage('SonarQube Analysis') {
+            steps {
+                withSonarQubeEnv('sonar') {
+                    withCredentials([string(credentialsId: 'sonar-token', variable: 'SONAR_TOKEN')]) {
+                        sh '''
+                            sonar-scanner \
+                              -Dsonar.projectKey=sre-lab-${OWNER} \
+                              -Dsonar.projectName=sre-lab-${OWNER} \
+                              -Dsonar.sources=. \
+                              -Dsonar.python.coverage.reportPaths=coverage.xml \
+                              -Dsonar.login=$SONAR_TOKEN
+                        '''
+                    }
+                }
+            }
+        }
+
+        stage('Quality Gate') {
+            steps {
+                timeout(time: 5, unit: 'MINUTES') {
+                    waitForQualityGate abortPipeline: true
+                }
+            }
+        }
+
+        stage('Package') {
+            steps {
+                sh '''
+                    PKG="sre-lab-${OWNER}-${BUILD_NUMBER}.tar.gz"
+                    tar -czf "$PKG" app.py requirements.txt Dockerfile
+                    sha256sum "$PKG" > "$PKG.sha256"
+                    ls -lh "$PKG" "$PKG.sha256"
+                '''
+                archiveArtifacts artifacts: 'sre-lab-*.tar.gz, sre-lab-*.tar.gz.sha256, coverage.xml', fingerprint: true
+            }
+        }
+    }
 }
- 
